@@ -1,0 +1,6 @@
+python-docx>=1.1.0
+comtypes>=1.4.0
+lameenc>=1.7.0
+pywin32>=305; platform_system == "Windows"
+PySide6-Essentials>=6.8
+edge-tts>=7.0
