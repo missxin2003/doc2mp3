@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a73e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="文档转语音">
+<link rel="manifest" href="">
+<link rel="icon" href="" type="image/svg+xml">
+<title>文档转语音 · 云健男声</title>
+<script>
+// 自愈：若用户看到的是 service worker 缓存的旧版页面（无新声音列表），
+// 主动清理缓存并注销旧 SW 后刷新一次，确保加载到最新界面。
+(function(){
+  if(!('caches' in window) || !('serviceWorker' in navigator)) return;
+  if(sessionStorage.getItem('d2m_healed')) return;
+  // 延后到 DOM 就绪再判断，避免误伤
+  window.addEventListener('DOMContentLoaded', function(){
+    setTimeout(function(){
+      if(!document.getElementById('voiceList')){
+        sessionStorage.setItem('d2m_healed','1');
+        caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).catch(()=>{})
+          .then(()=>navigator.serviceWorker.getRegistrations())
+          .then(rs=>Promise.all(rs.map(r=>r.unregister())))
+          .then(()=>location.reload()).catch(()=>location.reload());
+      }
+    }, 600);
+  });
+})();
+</script>
+<style>
+  :root{
+    --blue:#1a73e8; --blue-d:#1557b0; --bg:#f4f6fb; --card:#fff;
+    --ink:#1f2937; --muted:#6b7280; --line:#e5e9f0; --ok:#16a34a; --warn:#d97706;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    padding-bottom:env(safe-area-inset-bottom)}
+  .wrap{max-width:560px; margin:0 auto; padding:16px 14px 40px}
+  header{display:flex; align-items:center; gap:10px; padding:6px 2px 16px}
+  header .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#1a73e8,#6c5ce7);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px}
+  header h1{font-size:17px;margin:0;font-weight:700}
+  header p{font-size:11px;margin:2px 0 0;color:var(--muted)}
+  .quota{margin-left:auto;text-align:right;background:#fff;border:1px solid var(--line);
+    border-radius:12px;padding:7px 11px;min-width:74px}
+  .quota b{font-size:16px;color:var(--blue)}
+  .quota small{display:block;font-size:10px;color:var(--muted)}
+  .quota.pro b{color:var(--ok)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(20,40,80,.04)}
+  .card h2{font-size:13px;margin:0 0 12px;color:var(--muted);font-weight:600;letter-spacing:.5px}
+  textarea,#fileInput,.row select{width:100%}
+  textarea{min-height:120px;border:1px solid var(--line);border-radius:12px;padding:12px;
+    font-size:14px;line-height:1.6;resize:vertical;outline:none;font-family:inherit}
+  textarea:focus{border-color:var(--blue)}
+  .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:12px 0}
+  .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+  #fileInput{border:1px dashed #b9c6da;border-radius:12px;padding:14px;font-size:13px;
+    background:#fafcff;color:var(--muted)}
+  #fileInput::file-selector-button{border:0;background:var(--blue);color:#fff;border-radius:8px;
+    padding:7px 12px;margin-right:10px;font-size:12px;cursor:pointer}
+  .row{display:flex;gap:10px;align-items:center;margin-top:12px}
+  .row label{font-size:13px;color:var(--muted);min-width:52px}
+  .row select{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;
+    background:#fff;outline:none}
+  input[type=range]{flex:1;accent-color:var(--blue)}
+  .rateval{font-size:12px;color:var(--blue);min-width:40px;text-align:right}
+  .btn{width:100%;border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:700;
+    background:var(--blue);color:#fff;cursor:pointer}
+  .btn:active{background:var(--blue-d)}
+  .btn[disabled]{opacity:.55;cursor:not-allowed}
+  .hint{font-size:11px;color:var(--muted);text-align:center;margin-top:10px;line-height:1.6}
+  .progress{display:none;margin-top:14px}
+  .progress .bar{height:7px;background:#e8edf5;border-radius:6px;overflow:hidden}
+  .progress .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1a73e8,#6c5ce7);
+    transition:width .25s}
+  .progress .txt{font-size:12px;color:var(--muted);margin-top:6px;text-align:center}
+  .result{display:none;margin-top:14px}
+  .result audio{width:100%}
+  .result .dl{display:inline-block;margin-top:10px;color:var(--blue);font-size:13px;
+    text-decoration:none;border:1px solid var(--blue);border-radius:10px;padding:9px 14px}
+  .mask{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;
+    align-items:center;justify-content:center;padding:22px;z-index:50}
+  .mask.show{display:flex}
+  .modal{background:#fff;border-radius:20px;padding:22px;width:100%;max-width:380px;text-align:center}
+  .modal .ic{font-size:40px}
+  .modal h3{margin:8px 0;font-size:18px}
+  .modal p{font-size:13px;color:var(--muted);line-height:1.7;margin:8px 0 16px}
+  .modal input{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;
+    font-size:14px;outline:none;text-align:center;letter-spacing:1px}
+  .modal .btn{margin-top:12px}
+  .modal .close{margin-top:12px;background:none;color:var(--muted);border:0;font-size:13px;cursor:pointer}
+  .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);
+    background:rgba(31,41,55,.92);color:#fff;padding:10px 18px;border-radius:20px;
+    font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;max-width:88%}
+  .toast.show{opacity:1}
+  .install{display:none;background:#eef4ff;border:1px solid #cfe0ff;border-radius:12px;
+    padding:11px 13px;font-size:12px;color:#1557b0;margin-bottom:14px;line-height:1.6}
+  .install b{font-weight:700}
+  /* 卡片式声音选择 */
+  .voice-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .voice-item{display:flex;align-items:center;gap:7px;border:1px solid var(--line);
+    border-radius:11px;padding:9px 10px;cursor:pointer;background:#fff;transition:.15s;min-height:46px}
+  .voice-item:active{transform:scale(.98)}
+  .voice-item.sel{border-color:var(--blue);background:#eef4ff;box-shadow:0 0 0 1px var(--blue) inset}
+  .voice-item .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .voice-item .nm{font-size:12px;line-height:1.25;flex:1;color:var(--ink)}
+  .voice-item .nm small{display:block;color:var(--muted);font-size:10px;margin-top:1px}
+  .voice-item .try{font-size:11px;color:var(--blue);border:1px solid var(--blue);
+    border-radius:20px;padding:3px 7px;flex:none;background:#fff}
+  .voice-item .try:active{background:#eef4ff}
+  @media(max-width:380px){.voice-list{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">🎧</div>
+    <div>
+      <h1>文档转语音</h1>
+      <p>云健男声 · 在线神经网络朗读</p>
+    </div>
+    <div class="quota" id="quotaBox"><b id="quotaNum">—</b><small id="quotaLbl">剩余次数</small></div>
+  </header>
+
+  <div class="install" id="installTip">
+    📲 <b>安装到手机</b>：点浏览器菜单 → 「添加到主屏幕」，即可像 App 一样全屏使用。
+  </div>
+
+  <div class="card">
+    <h2>① 输入内容</h2>
+    <textarea id="text" placeholder="在此粘贴文字，例如：这是一段要转成语音的文字……"></textarea>
+    <div class="or">或上传文档</div>
+    <input type="file" id="fileInput" accept=".txt,.docx">
+    <div class="hint">支持 TXT / DOCX，最大 10 MB、6 万字</div>
+  </div>
+
+  <div class="card">
+    <h2>② 选择声音（点「试听」先听音色）</h2>
+    <div class="voice-list" id="voiceList"></div>
+    <div class="row">
+      <label>语速</label>
+      <input type="range" id="rate" min="-40" max="40" value="11">
+      <span class="rateval" id="rateVal">+11%</span>
+    </div>
+    <div class="hint">0 为原速，+11 为推荐语速；点声音卡片选中，点「试听」听效果</div>
+  </div>
+
+  <button class="btn" id="convertBtn">开始转换 · 生成 MP3</button>
+
+  <div class="progress" id="progress">
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="txt" id="progressTxt">正在合成，请稍候…</div>
+  </div>
+
+  <div class="result card" id="result">
+    <h2>③ 播放与下载</h2>
+    <audio id="audio" controls></audio>
+    <a class="dl" id="download" download>⬇ 下载 MP3</a>
+  </div>
+
+  <div class="hint">每章小说约需 1–3 分钟，请勿关闭页面。<br>免费试用 10 次，之后可购买永久许可。</div>
+</div>
+
+<div class="mask" id="payMask">
+  <div class="modal">
+    <div class="ic">🔒</div>
+    <h3>免费试用已用完</h3>
+    <p>扫码支付 <b id="priceLabel">¥9.9</b>，永久解锁无限制使用</p>
+    <div id="payStep1">
+      <button class="btn" id="payBtn">微信扫码支付</button>
+    </div>
+    <div id="payStep2" style="display:none">
+      <div id="qrBox" style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;display:inline-block">
+        <img id="payQr" src="" alt="支付二维码" style="width:180px;height:180px;display:block">
+      </div>
+      <div id="qrHint" style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.6">
+        请用微信扫描二维码支付<br><span id="payStatus">等待支付…</span>
+      </div>
+      <button class="btn" id="mockConfirm" style="display:none">[演示] 模拟支付成功</button>
+      <button class="btn" id="checkPay" style="margin-top:8px">我已完成支付</button>
+    </div>
+    <details id="codeArea" style="margin-top:14px;text-align:left">
+      <summary style="font-size:12px;color:var(--muted);cursor:pointer">已有许可码？点此兑换</summary>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <input id="codeInput" placeholder="输入许可码" autocomplete="off" style="flex:1;letter-spacing:0">
+        <button class="btn" id="redeemBtn" style="width:auto;padding:10px 14px;margin:0">兑换</button>
+      </div>
+    </details>
+    <button class="close" id="closePay">稍后再说</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  // 分享链接带 sharecode 时，所有 API 请求都要带上它才能通过网关鉴权
+  const _sc = new URLSearchParams(location.search).get('sharecode') || '';
+  const api = path => path + (path.includes('?') ? '&' : '?') + 'sharecode=' + encodeURIComponent(_sc);
+  const state = { device:'', voices:[], voiceId:'', audioUrl:'', price:990, payDemo:true, payTimer:null };
+
+  // 匿名设备 ID（localStorage 持久化）
+  function initDevice(){
+    let d = localStorage.getItem('d2m_device');
+    if(!d){ d = 'dev-' + (crypto.randomUUID ? crypto.randomUUID() : (Date.now()+'-'+Math.random())); localStorage.setItem('d2m_device', d); }
+    state.device = d;
+  }
+
+  function toast(msg){
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._t); t._t = setTimeout(()=>t.classList.remove('show'), 2600);
+  }
+
+  function renderQuota(q){
+    if(!q) return;
+    const box = $('quotaBox');
+    if(q.licensed){ $('quotaNum').textContent='∞'; $('quotaLbl').textContent='永久使用'; box.classList.add('pro'); }
+    else { $('quotaNum').textContent = q.remaining; $('quotaLbl').textContent='剩余次数'; box.classList.remove('pro'); }
+  }
+
+  // 渲染声音卡片（可点选 + 试听）
+  function renderVoices(){
+    const box = $('voiceList'); box.innerHTML='';
+    state.voices.forEach((v,i)=>{
+      const male = v.gender==='男';
+      const card = document.createElement('div');
+      card.className = 'voice-item' + (i===0?' sel':'');
+      card.dataset.idx = i;
+      const name = v.name.split('（')[0];
+      const desc = v.name.includes('（') ? v.name.slice(v.name.indexOf('（')+1, v.name.indexOf('）')) : '';
+      card.innerHTML =
+        '<span class="dot" style="background:'+(male?'#1a73e8':'#e05aa0')+'"></span>'+
+        '<span class="nm">'+name+'<small>'+(male?'男声':'女声')+(desc?' · '+desc:'')+'</small></span>'+
+        '<span class="try" data-try="'+i+'">试听</span>';
+      box.appendChild(card);
+    });
+    if(state.voices.length) state.voiceId = state.voices[0].id;
+  }
+
+  async function tryVoice(idx, btn){
+    const v = state.voices[idx]; if(!v) return;
+    const old = btn.textContent; btn.textContent='…';
+    try{
+      const fd = new FormData(); fd.append('voice', v.id);
+      const r = await fetch(api('/api/preview'),{method:'POST', body:fd});
+      const d = await r.json();
+      if(!r.ok){ toast(d.error||'试听失败'); return; }
+      const bin=atob(d.audio_b64); const arr=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+      const url=URL.createObjectURL(new Blob([arr],{type:'audio/mpeg'}));
+      const a=new Audio(url); a.onended=()=>URL.revokeObjectURL(url); a.play();
+    }catch(e){ toast('网络错误'); }
+    finally{ btn.textContent=old; }
+  }
+
+  $('voiceList').addEventListener('click', async e=>{
+    const tryBtn = e.target.closest('[data-try]');
+    if(tryBtn){ e.stopPropagation(); await tryVoice(parseInt(tryBtn.dataset.try), tryBtn); return; }
+    const card = e.target.closest('.voice-item');
+    if(!card) return;
+    document.querySelectorAll('.voice-item').forEach(c=>c.classList.remove('sel'));
+    card.classList.add('sel');
+    state.voiceId = state.voices[parseInt(card.dataset.idx)].id;
+  });
+
+  async function loadConfig(){
+    try{
+      const r = await fetch(api('/api/config')); const d = await r.json();
+      state.voices = d.voices || [];
+      state.price = d.price_fen || 990;
+      state.payDemo = !!d.pay_demo;
+      $('priceLabel').textContent = '¥' + (state.price/100).toFixed(2);
+      renderVoices();
+      loadQuota();
+    }catch(e){ toast('加载配置失败，请检查网络'); }
+  }
+
+  async function loadQuota(){
+    try{
+      const r = await fetch(api('/api/quota?device='+encodeURIComponent(state.device)));
+      renderQuota(await r.json());
+    }catch(e){}
+  }
+
+  // 安装提示：已安装或不支持时隐藏
+  function installTip(){
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if(standalone || !isMobile) $('installTip').style.display='none';
+    else $('installTip').style.display='block';
+  }
+
+  $('rate').addEventListener('input', e=>{
+    const v = parseInt(e.target.value,10);
+    $('rateVal').textContent = (v>=0?'+':'')+v+'%';
+  });
+
+  $('convertBtn').addEventListener('click', async ()=>{
+    const text = $('text').value.trim();
+    const file = $('fileInput').files[0];
+    if(!text && !file){ toast('请先输入文字或选择文档'); return; }
+    const btn=$('convertBtn'), prog=$('progress'), bar=$('barFill'), ptxt=$('progressTxt');
+    btn.disabled=true; prog.style.display='block'; bar.style.width='8%';
+    // 伪进度：网络合成期间平滑推进到 90%
+    let p=8; const timer=setInterval(()=>{ if(p<90){ p+=Math.random()*3; bar.style.width=Math.min(90,p)+'%'; } }, 700);
+    ptxt.textContent='正在合成，长文档约需 1–3 分钟…';
+
+    const fd = new FormData();
+    fd.append('device', state.device);
+    fd.append('voice', state.voiceId || (state.voices[0] && state.voices[0].id) || '');
+    fd.append('rate', $('rate').value);
+    if(file) fd.append('file', file); else fd.append('text', text);
+
+    try{
+      const r = await fetch(api('/api/convert'),{method:'POST', body:fd});
+      clearInterval(timer); bar.style.width='100%';
+      if(r.status===402){
+        const d = await r.json(); renderQuota(d.quota); $('payMask').classList.add('show'); return;
+      }
+      const d = await r.json();
+      if(!r.ok){ toast(d.error || '转换失败'); loadQuota(); return; }
+      if(state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+      const bin = atob(d.audio_b64); const arr = new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+      const blob = new Blob([arr],{type:'audio/mpeg'});
+      state.audioUrl = URL.createObjectURL(blob);
+      $('audio').src = state.audioUrl;
+      $('download').href = state.audioUrl; $('download').download = d.filename;
+      $('result').style.display='block';
+      renderQuota(d.quota);
+      $('result').scrollIntoView({behavior:'smooth', block:'center'});
+      toast('转换完成 ✓');
+    }catch(e){ clearInterval(timer); toast('网络错误，请重试'); }
+    finally{ btn.disabled=false; setTimeout(()=>prog.style.display='none', 500); }
+  });
+
+  // ---- 支付流程 ----
+  function showPayStep(step){
+    $('payStep1').style.display = step===1 ? 'block':'none';
+    $('payStep2').style.display = step===2 ? 'block':'none';
+    if(step!==2 && state.payTimer){ clearInterval(state.payTimer); state.payTimer=null; }
+  }
+
+  function onPaid(q){
+    if(state.payTimer){ clearInterval(state.payTimer); state.payTimer=null; }
+    renderQuota(q); $('payMask').classList.remove('show');
+    toast('支付成功，已永久解锁 ✓');
+  }
+
+  function pollOrder(orderNo){
+    if(state.payTimer) clearInterval(state.payTimer);
+    let ticks=0;
+    state.payTimer = setInterval(async ()=>{
+      ticks++;
+      try{
+        const r=await fetch(api('/api/pay/status?order_no='+encodeURIComponent(orderNo)+
+          '&device='+encodeURIComponent(state.device)));
+        const d=await r.json();
+        if(d.status==='paid'){ onPaid(d.quota); return; }
+        $('payStatus').textContent = '等待支付…（'+ticks*2+' 秒）';
+        if(ticks>150){ clearInterval(state.payTimer); $('payStatus').textContent='订单已过期，请重新发起'; }
+      }catch(e){}
+    }, 2000);
+  }
+
+  $('payBtn').addEventListener('click', async ()=>{
+    const btn=$('payBtn'); btn.disabled=true; btn.textContent='生成二维码中…';
+    try{
+      const r=await fetch(api('/api/pay/create'),{method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({device:state.device})});
+      const d=await r.json();
+      if(!r.ok){ toast(d.error||'下单失败'); btn.disabled=false; btn.textContent='微信扫码支付'; return; }
+      $('payQr').src = api('/api/pay/qrcode?text='+encodeURIComponent(d.code_url));
+      state.payDemo = d.demo;
+      $('mockConfirm').style.display = d.demo ? 'block':'none';
+      $('qrHint').firstChild.textContent = d.demo
+        ? '【演示模式】扫码不可用，请点下方模拟按钮\n' : '请用微信扫描二维码支付\n';
+      showPayStep(2);
+      pollOrder(d.order_no);
+      state._orderNo = d.order_no;
+    }catch(e){ toast('网络错误'); }
+    finally{ btn.disabled=false; btn.textContent='微信扫码支付'; }
+  });
+
+  $('checkPay').addEventListener('click', async ()=>{
+    if(!state._orderNo){ toast('请先生成二维码'); return; }
+    try{
+      const r=await fetch(api('/api/pay/status?order_no='+encodeURIComponent(state._orderNo)+
+        '&device='+encodeURIComponent(state.device)));
+      const d=await r.json();
+      if(d.status==='paid') onPaid(d.quota);
+      else toast('尚未收到支付，请稍候再试');
+    }catch(e){ toast('网络错误'); }
+  });
+
+  $('mockConfirm').addEventListener('click', async ()=>{
+    try{
+      const r=await fetch(api('/api/pay/mock-confirm'),{method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({order_no:state._orderNo})});
+      const d=await r.json();
+      if(!r.ok){ toast(d.error||'确认失败'); return; }
+      onPaid(d.quota);
+    }catch(e){ toast('网络错误'); }
+  });
+
+  $('closePay').addEventListener('click', ()=> showPayStep(1));
+  $('redeemBtn').addEventListener('click', async ()=>{
+    const code=$('codeInput').value.trim(); if(!code){ toast('请输入许可码'); return; }
+    try{
+      const r=await fetch(api('/api/redeem'),{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({device:state.device, code})});
+      const d=await r.json();
+      if(!r.ok){ toast(d.error||'兑换失败'); return; }
+      renderQuota(d.quota); $('payMask').classList.remove('show'); toast('已解锁，永久使用 ✓');
+    }catch(e){ toast('网络错误'); }
+  });
+
+  // 静态资源带 sharecode（manifest / icon）
+  function tag(href, attr){
+    const el = document.createElement('link'); el.setAttribute(attr, href);
+    document.head.appendChild(el); return el;
+  }
+  const mani = document.querySelector('link[rel=manifest]');
+  if(mani) mani.href = api('/manifest.webmanifest');
+  const ico = document.querySelector('link[rel=icon]');
+  if(ico) ico.href = api('/static/icon.svg');
+
+  initDevice(); loadConfig(); installTip();
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register(api('/sw.js')).then(reg=>{
+      // 发现新版本 Service Worker 时，激活后自动刷新一次，避免用户看到旧版界面
+      if(reg.installing || reg.waiting){
+        const sw = reg.installing || reg.waiting;
+        sw.addEventListener('statechange', ()=>{
+          if(sw.state==='activated' && !sessionStorage.getItem('d2m_sw_reloaded')){
+            sessionStorage.setItem('d2m_sw_reloaded','1');
+            location.reload();
+          }
+        });
+      }
+    }).catch(()=>{});
+  }
+})();
+</script>
+</body>
+</html>
