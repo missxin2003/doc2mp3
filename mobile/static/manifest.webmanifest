@@ -1,0 +1,15 @@
+{
+  "name": "文档转语音 · 云健男声",
+  "short_name": "文档转语音",
+  "description": "把 TXT/DOCX 文档转成 MP3，云健男声朗读",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fb",
+  "theme_color": "#1a73e8",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
