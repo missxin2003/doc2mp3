@@ -1,0 +1,29 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 运行时数据（含试用计数、许可状态，不得上传）
+*.db
+*.sqlite
+*.sqlite3
+usage.db
+
+# 生成的音频与示例文档
+*.mp3
+*.wav
+示例文档/
+示例输出/
+
+# 环境变量与密钥（微信支付凭证等）
+.env
+.env.*
+*.pem
+*.key
+apiclient_cert.p12
+
+# 系统文件
+.DS_Store
+Thumbs.db
